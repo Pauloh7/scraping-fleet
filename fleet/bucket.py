@@ -10,6 +10,7 @@ after each page was written: a page may name people, so none stays for ever.
 from __future__ import annotations
 
 import gzip
+import os
 import zlib
 from functools import lru_cache
 from typing import Any
@@ -21,6 +22,10 @@ RULE = "fleet-refused-pages"
 
 class BucketError(Exception):
     """The bucket did not do what was asked. It never means that the page is not there."""
+
+
+class PageError(BucketError):
+    """The bucket answered, and this page cannot be read. The others may be."""
 
 
 @lru_cache(maxsize=1)
@@ -36,7 +41,9 @@ def client() -> Any:
         request_checksum_calculation="when_required",  # the newer checksums are not in every S3-like server
         response_checksum_validation="when_required",
     )
-    return boto3.session.Session().client("s3", config=config)
+    # AWS_REGION is the variable of the other SDKs. boto3 ignores it, and the bucket would go to another region.
+    region = None if os.environ.get("AWS_DEFAULT_REGION") else os.environ.get("AWS_REGION") or None
+    return boto3.session.Session().client("s3", region_name=region, config=config)
 
 
 def _call(operation: str, **params: Any) -> Any:
@@ -44,7 +51,8 @@ def _call(operation: str, **params: Any) -> Any:
 
     try:
         return getattr(client(), operation)(**params)
-    except (BotoCoreError, ClientError, ValueError) as e:  # ValueError: an address that is not one
+    # ValueError: an address that is not one. OSError: the file or the program the credentials come from is not there.
+    except (BotoCoreError, ClientError, ValueError, OSError) as e:
         raise BucketError(f"{operation} on {params['Bucket']}: {e}") from e
 
 
@@ -72,8 +80,14 @@ def get(address: str) -> str | None:
     except BucketError as e:
         if _code(e) == "NoSuchKey":  # and not a bare 404, which is also what a missing bucket gives
             return None
+        if _code(e) == "AccessDenied":  # also what S3 says of a page that is gone, to who cannot list the bucket
+            raise PageError(f"{e} (without s3:ListBucket, a page that is gone gives this too)") from e
+        if _code(e) == "InvalidObjectState" or _code(e).startswith("KMS."):  # archived, or its key is not usable
+            raise PageError(str(e)) from e
         raise
-    except (BotoCoreError, OSError, EOFError, zlib.error, UnicodeDecodeError) as e:
+    except (gzip.BadGzipFile, EOFError, zlib.error, UnicodeDecodeError) as e:
+        raise PageError(f"{address} is damaged: {type(e).__name__}: {e}") from e
+    except (BotoCoreError, OSError) as e:  # the connection, in the middle of the page
         raise BucketError(f"{address} did not come whole: {type(e).__name__}: {e}") from e
 
 

@@ -96,13 +96,19 @@ async def keep(queue: Queue, task: Task, response: Response, limit_mb: int, s3_b
 
 
 async def fetch(queue: Queue, run: str, key: str) -> str | None:
-    """The kept page of a dead task, wherever it is, or None. A bucket that fails raises BucketError."""
+    """The kept page of a dead task, wherever it is, or None. A bucket that fails raises BucketError, and
+    PageError if only this page cannot be read."""
     kept = await queue.kept_page(run, key)
     if kept is None or not kept.startswith(bucket.SCHEME):
         return kept
     page = await asyncio.to_thread(bucket.get, kept)
     if page is None:
         log.warning("the page is no longer in the bucket: %s", kept)
+        return None
+    try:
+        unpack(page)
+    except Exception as e:  # whatever is there, the fleet did not write it
+        raise bucket.PageError(f"{kept} is not a kept page: {type(e).__name__}: {e}") from e
     return page
 
 
@@ -115,6 +121,7 @@ class Reread:
     read: int = 0
     refused: Counter[str] = field(default_factory=Counter)  # failure class → pages still not read
     without_page: int = 0  # dead for another reason, over the limit or gone from the bucket: for requeue-dead
+    unreadable: int = 0  # in the bucket, which did not give them: still dead, still with their address
 
 
 async def reread(redis: Redis, queue: Queue, run: str, only: str | None = None) -> Reread:
@@ -126,7 +133,12 @@ async def reread(redis: Redis, queue: Queue, run: str, only: str | None = None) 
     for key, record in (await queue.dead(run)).items():
         if only and failure_class(record["reason"]) != only:
             continue
-        packed = await fetch(queue, run, key)
+        try:
+            packed = await fetch(queue, run, key)
+        except bucket.PageError as e:
+            log.error("page not read from the bucket: %s", e)
+            result.unreadable += 1
+            continue
         if packed is None:
             result.without_page += 1
             continue

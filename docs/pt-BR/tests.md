@@ -31,8 +31,9 @@ quando deve e fica quieta logo antes.
   mão. Os casos em `cases/` e `tests/data/cases/` também são conferidos aqui; o repositório ainda não tem nenhum.
 - **Páginas recusadas num bucket** ([`tests/test_bucket.py`](../../tests/test_bucket.py)), no moto aqui e no SeaweedFS com
   `TEST_S3_ENDPOINT`: a execução termina `ok` com as páginas lidas do bucket. Com ele fora do ar, inexistente ou recusando a
-  chave, a página fica no Redis e é contada. Bucket fora do ar na volta é erro, não página que falta, e nada muda na
-  execução; objeto cortado ou danificado também é erro. A preparação não mexe nas regras dos outros.
+  chave, ou sem o arquivo das credenciais, a página fica no Redis e é contada. Bucket fora do ar na volta é erro, não página
+  que falta, e nada muda na execução. Objeto cortado, danificado ou com acesso negado é erro só daquela página, e as outras
+  são lidas. A preparação não mexe nas regras dos outros.
 - **Fila e ritmo** ([`tests/test_queue.py`](../../tests/test_queue.py)): não publicar a mesma
   URL duas vezes; tarefa reagendada só volta depois da espera; tarefa de worker morto
   volta para outro; reserva renovada não, e renovar nunca toma a tarefa de volta; workers

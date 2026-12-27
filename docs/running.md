@@ -72,9 +72,15 @@ local keys. For AWS, leave `AWS_ENDPOINT_URL_S3` out and give the credentials in
 python -m fleet bucket --days 30   # creates the bucket if there is none, and the rule that deletes each page after 30 days
 ```
 
+The bucket goes to the region of `AWS_DEFAULT_REGION` or `AWS_REGION`, and the command says which when it creates
+it. It needs `s3:CreateBucket`, `s3:ListBucket`, `s3:GetLifecycleConfiguration` and `s3:PutLifecycleConfiguration`.
+
 Run it before the workers. It leaves the other rules of the bucket as they are. Pages may name people: keep the bucket
-private, which is how AWS creates one. Whoever runs `reread` or `cases save` needs access to it too; from the checkout, with
-Compose, that is `AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333` and the keys in `docker-compose.yml`.
+private, which is how AWS creates one.
+
+The workers need `s3:PutObject`. Whoever runs `reread` or `cases save` needs `s3:GetObject`, and `s3:ListBucket` too: without
+it S3 answers 403 for a page that is gone, and the fleet cannot tell that from a refusal. From the checkout, with Compose,
+the access is `AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333` and the keys in `docker-compose.yml`.
 
 `reread` proves the fix once and drops the page (in a bucket the file stays until its days are over, but nothing leads to it). To keep the page as a test, save it **before** `reread`. This runs from the
 checkout, with the Redis of Compose:

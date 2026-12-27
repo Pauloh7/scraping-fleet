@@ -75,9 +75,15 @@ lê e rode:
 python -m fleet bucket --days 30   # cria o bucket, se não houver, e a regra que apaga cada página depois de 30 dias
 ```
 
+O bucket vai para a região de `AWS_DEFAULT_REGION` ou `AWS_REGION`, e o comando diz qual quando o cria. Ele precisa de
+`s3:CreateBucket`, `s3:ListBucket`, `s3:GetLifecycleConfiguration` e `s3:PutLifecycleConfiguration`.
+
 Rode antes dos workers. Ele não mexe nas outras regras do bucket. As páginas podem citar pessoas: mantenha o bucket privado,
-que é como a AWS o cria. Quem roda o `reread` ou o `cases save` também precisa de acesso a ele; a partir do repositório, com o
-Compose, são `AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333` e as chaves do `docker-compose.yml`.
+que é como a AWS o cria.
+
+Os workers precisam de `s3:PutObject`. Quem roda o `reread` ou o `cases save` precisa de `s3:GetObject` e também de
+`s3:ListBucket`: sem ele o S3 responde 403 para uma página que já se foi, e a frota não distingue isso de uma recusa. A partir
+do repositório, com o Compose, o acesso é `AWS_ENDPOINT_URL_S3=http://127.0.0.1:8333` e as chaves do `docker-compose.yml`.
 
 O `reread` prova a correção uma vez e descarta a página (num bucket o arquivo fica até o prazo acabar, mas nada leva a ele). Para ela ficar como teste, salve-a **antes** do `reread`. Isto roda
 a partir do repositório, com o Redis do Compose:
