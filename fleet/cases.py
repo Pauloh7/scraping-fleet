@@ -22,7 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import kept
+from . import bucket, kept
 from .fetcher import Response
 from .queue import Queue, failure_class
 from .sources import SOURCES
@@ -40,6 +40,7 @@ class Saved:
     new: list[Path] = field(default_factory=list)
     already: list[Path] = field(default_factory=list)  # never written over: it may have been anonymized
     without_page: int = 0
+    unreadable: int = 0  # in the bucket, which did not give them
 
 
 @dataclass
@@ -55,7 +56,12 @@ async def save(queue: Queue, run: str, folder: Path, only: str | None = None) ->
     for key, record in (await queue.dead(run)).items():
         if only and failure_class(record["reason"]) != only:
             continue
-        packed = await kept.fetch(queue, run, key)
+        try:
+            packed = await kept.fetch(queue, run, key)
+        except bucket.PageError as e:
+            log.error("page not read from the bucket: %s", e)
+            result.unreadable += 1
+            continue
         if packed is None:
             result.without_page += 1
             continue

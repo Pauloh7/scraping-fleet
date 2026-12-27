@@ -31,8 +31,9 @@ should and stays quiet just before.
   hand. The cases in `cases/` and `tests/data/cases/` are checked here too; the repository has none yet.
 - **Refused pages in a bucket** ([`tests/test_bucket.py`](../tests/test_bucket.py)), on moto here and on SeaweedFS with
   `TEST_S3_ENDPOINT`: the run ends `ok` with the pages read from the bucket. With the bucket down, missing or refusing the
-  key, the page stays in Redis and is counted. A bucket down on the way back is an error, not a page missing, and nothing
-  changes in the run; an object cut short or damaged is an error too. The setup leaves the rules of others.
+  key, or without the file of the credentials, the page stays in Redis and is counted. A bucket down on the way back is an
+  error, not a page missing, and nothing changes in the run. An object cut short or damaged, or a refused access to it, is
+  an error of that page only, and the others are read. The setup leaves the rules of others.
 - **Queue and pacing** ([`tests/test_queue.py`](../tests/test_queue.py)): the same URL is not
   published twice; a rescheduled task only comes back after its wait; a dead worker's task
   goes to another; a renewed claim does not, and renewing never steals a task back;

@@ -270,9 +270,15 @@ async def _reread(config: Config, run_id: str, only: str | None) -> int:
         print(f"{n} still not read: {cls}")
     if result.without_page:
         print(f"{result.without_page} dead tasks without a page: `requeue-dead` asks the site for them")
+    _print_unreadable(result.unreadable)
     if left:
         print(f"{left} tasks to do: run a worker")
-    return 1 if result.refused else 0
+    return 1 if result.refused or result.unreadable else 0
+
+
+def _print_unreadable(pages: int) -> None:
+    if pages:
+        print(f"{pages} pages could not be read from the bucket: the log says why, and their tasks stay dead")
 
 
 async def _save_cases(config: Config, run_id: str, only: str | None, folder: Path) -> int:
@@ -293,9 +299,10 @@ async def _save_cases(config: Config, run_id: str, only: str | None, folder: Pat
     print(f"{len(saved.new)} pages saved, {len(saved.already)} already there")
     if saved.without_page:
         print(f"{saved.without_page} dead tasks without a page")
+    _print_unreadable(saved.unreadable)
     if saved.new:
         print("They are as the site sent them and may name people: review them before they go anywhere public")
-    return 0
+    return 1 if saved.unreadable else 0
 
 
 def _check_cases(folder: Path, accept: bool) -> int:
@@ -316,7 +323,8 @@ def _bucket(config: Config, days: int) -> int:
     except bucket.BucketError as e:
         print(e, file=sys.stderr)
         return 1
-    print(f"{config.s3_bucket}: {'created' if created else 'already there'}, each page goes after {days} days")
+    done = f"created in {bucket.client().meta.region_name}" if created else "already there"
+    print(f"{config.s3_bucket}: {done}, each page goes after {days} days")
     return 0
 
 

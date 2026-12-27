@@ -92,14 +92,30 @@ async def test_the_limit_is_only_for_what_stays_in_redis(redis, s3):
     "failure",
     [
         "down",
+        "no credential",
         pytest.param("no bucket", marks=pytest.mark.skipif(REAL, reason="SeaweedFS creates it; S3 refuses")),
         pytest.param("wrong key", marks=pytest.mark.skipif(not REAL, reason="moto takes any key")),
     ],
 )
-async def test_a_page_the_bucket_does_not_take_stays_in_redis(redis, refuse, s3, down, failure, monkeypatch, caplog):  # noqa: F811
+async def test_a_page_the_bucket_does_not_take_stays_in_redis(
+    redis,
+    refuse,  # noqa: F811
+    s3,
+    down,
+    failure,
+    monkeypatch,
+    caplog,
+    tmp_path,
+):
     before = metrics.BUCKET_ERRORS._value.get()
     if failure == "down":
         down()
+    if failure == "no credential":  # the file it comes from is not there: not an error of boto3's own
+        monkeypatch.delenv("AWS_ACCESS_KEY_ID")
+        monkeypatch.delenv("AWS_SECRET_ACCESS_KEY")
+        monkeypatch.setenv("AWS_ROLE_ARN", "arn:aws:iam::123456789012:role/fleet")
+        monkeypatch.setenv("AWS_WEB_IDENTITY_TOKEN_FILE", str(tmp_path / "missing"))
+        bucket.client.cache_clear()
     if failure == "wrong key":
         monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "another")
         bucket.client.cache_clear()
@@ -132,6 +148,74 @@ async def test_a_page_whose_days_are_over_is_for_the_site(redis, refuse, s3, cap
     result = await kept.reread(redis, Queue(redis), v["run"])
     assert (result.read, result.without_page) == (0, 1) and "no longer in the bucket" in caplog.text
     assert (await state.verdict(redis, Queue(redis), v["run"]))["status"] == "incomplete"
+
+
+@pytest.fixture
+def denied(monkeypatch):
+    """The bucket answers with this error, instead of the page."""
+    from botocore.exceptions import ClientError
+
+    def start(code: str) -> None:
+        def get_object(**_):
+            raise ClientError({"Error": {"Code": code, "Message": "no"}}, "GetObject")
+
+        monkeypatch.setattr(bucket.client(), "get_object", get_object)
+
+    return start
+
+
+@pytest.mark.parametrize("body", [b"cut", *(gzip.compress(t, mtime=0) for t in (b"", b"{}", b"<html>other"))], ids=repr)
+async def test_a_page_that_cannot_be_read_does_not_stop_the_others(redis, refuse, s3, tmp_path, body):  # noqa: F811
+    v = await refused_run(redis, refuse, s3, "/notices/7", "/notices/8", "/notices/9")
+    queue = Queue(redis)
+    first = (await queue.kept_page(v["run"], next(iter(await queue.dead(v["run"]))))).split("/", 3)[3]
+    bucket.client().put_object(Bucket=s3, Key=first, Body=body)
+    saved = await cases.save(queue, v["run"], tmp_path)
+    assert (len(saved.new), saved.unreadable, saved.without_page) == (2, 1, 0)
+    result = await kept.reread(redis, queue, v["run"])
+    assert (result.read, result.unreadable, result.without_page) == (2, 1, 0)
+    after = await state.verdict(redis, queue, v["run"])
+    assert after["status"] == "incomplete" and after["dead_with_page"] == 1  # still there to be read
+
+
+@pytest.mark.parametrize("code", ["AccessDenied", "InvalidObjectState", "KMS.DisabledException"])
+async def test_a_page_the_bucket_refuses_is_not_a_page_that_is_gone(redis, refuse, s3, denied, code, caplog):  # noqa: F811
+    v = await refused_run(redis, refuse, s3, "/notices/7", "/notices/8")
+    denied(code)
+    result = await kept.reread(redis, Queue(redis), v["run"])
+    assert (result.read, result.unreadable, result.without_page) == (0, 2, 0)
+    assert ("s3:ListBucket" in caplog.text) == (code == "AccessDenied")
+
+
+@pytest.mark.parametrize("code", ["NoSuchBucket", "ExpiredToken", "SlowDown", "InternalError"])
+def test_an_error_of_the_whole_bucket_is_not_of_the_page(s3, denied, code):
+    denied(code)
+    with pytest.raises(bucket.BucketError) as e:
+        bucket.get(f"s3://{s3}/refused/a")
+    assert not isinstance(e.value, bucket.PageError)
+
+
+def test_a_connection_that_ends_in_the_middle_is_not_a_damaged_page(s3, monkeypatch):
+    from botocore.exceptions import IncompleteReadError
+
+    class Body:
+        def read(self):
+            raise IncompleteReadError(actual_bytes=1, expected_bytes=2)
+
+    monkeypatch.setattr(bucket.client(), "get_object", lambda **_: {"Body": Body()})
+    with pytest.raises(bucket.BucketError) as e:
+        bucket.get(f"s3://{s3}/refused/a")
+    assert not isinstance(e.value, bucket.PageError)
+
+
+def test_the_region_is_the_one_of_either_variable(s3, monkeypatch):
+    monkeypatch.delenv("AWS_DEFAULT_REGION")
+    monkeypatch.setenv("AWS_REGION", "us-west-2")
+    bucket.client.cache_clear()
+    assert bucket.client().meta.region_name == "us-west-2"
+    monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-west-1")  # the one boto3 reads comes first
+    bucket.client.cache_clear()
+    assert bucket.client().meta.region_name == "eu-west-1"
 
 
 def test_only_a_missing_object_is_none(s3):
@@ -173,7 +257,7 @@ def test_the_commands(monkeypatch, capsys, refuse, s3, down, tmp_path):  # noqa:
     with pytest.raises(SystemExit):
         cli.main(["bucket"])
     monkeypatch.setenv("FLEET_S3_BUCKET", f"{s3}-new")
-    assert cli.main(["bucket"]) == 0 and "created, each page goes after 30 days" in capsys.readouterr().out
+    assert cli.main(["bucket"]) == 0 and "created in us-east-1, each page goes after 30 days" in capsys.readouterr().out
     assert cli.main(["bucket", "--days", "5"]) == 0 and "already there" in capsys.readouterr().out
     assert rules(f"{s3}-new")[bucket.RULE]["Expiration"]["Days"] == 5
 
@@ -184,6 +268,11 @@ def test_the_commands(monkeypatch, capsys, refuse, s3, down, tmp_path):  # noqa:
     assert cli.main(["reread", v["run"]]) == 1 and "the bucket failed" in capsys.readouterr().err
     patch.undo()
     bucket.client.cache_clear()
+    whole = bucket.client().get_object(Bucket=s3, Key=keys(s3)[0])["Body"].read()
+    bucket.client().put_object(Bucket=s3, Key=keys(s3)[0], Body=whole[:20])
+    for command in (["cases", "save", v["run"], "--folder", str(tmp_path)], ["reread", v["run"]]):
+        assert cli.main(command) == 1 and "1 pages could not be read from the bucket" in capsys.readouterr().out
+    bucket.client().put_object(Bucket=s3, Key=keys(s3)[0], Body=whole)
     assert cli.main(["reread", v["run"]]) == 0  # the page is read from its address, wherever new ones go
     capsys.readouterr()
     assert cli.main(["verify", v["run"]]) == 0
