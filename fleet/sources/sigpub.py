@@ -241,12 +241,13 @@ def read_listing(html: str, url: str, assoc: str, day: str, entity_name: str) ->
             raise Inconsistent(f"card {n} ({code}): circulation {circulation}, the search was for {day}")
         if entity != entity_name:
             raise Inconsistent(f"card {n} ({code}): entity {entity!r}, the search was for {entity_name!r}")
-        edition = data.get(LABEL_EDITION)
-        if edition is not None:
-            try:
-                edition_key(edition)
-            except UnknownStructure as e:
-                raise UnknownStructure(f"card {n} ({code}): {e.reason}") from e
+        # The edition leads to its PDF, the independent check: without the edition, the day has nothing to be
+        # checked against, and must not end `ok`.
+        edition = data.get(LABEL_EDITION, "")
+        try:
+            edition_key(edition)
+        except UnknownStructure as e:
+            raise UnknownStructure(f"card {n} ({code}): {e.reason}") from e
         articles.append(
             {
                 "code": code,
@@ -264,7 +265,7 @@ def read_listing(html: str, url: str, assoc: str, day: str, entity_name: str) ->
     return {"total": total, "page": page, "pages": pages, "articles": articles}
 
 
-def read_article(html: str, code: str, day: str, edition: str | None) -> dict:
+def read_article(html: str, code: str, day: str, edition: str) -> dict:
     sel = Selector(text=html)
     docs = sel.css("article.documento")
     if len(docs) != 1:
@@ -289,7 +290,7 @@ def read_article(html: str, code: str, day: str, edition: str | None) -> dict:
     if published != day:
         raise Inconsistent(f"article {code}: published on {published}, the search was for {day}")
     # The search shows "4246a extraordinária"; the article footer shows just "4246a".
-    expected = edition_key(edition) if edition is not None else None
+    expected = edition_key(edition)
     if data.get(LABEL_EDITION) != expected:
         raise Inconsistent(
             f"article {code}: edition {data.get(LABEL_EDITION)!r} on the page and {edition!r} in the search"
@@ -379,12 +380,11 @@ class SigpubSource:
             )
             for a in listing["articles"]:
                 result.new_tasks.append(new("article", f"{BASE}/{assoc}/materia/{a['code']}", entity_id=eid, card=a))
-                if a["edition"]:
-                    number = edition_key(a["edition"])
-                    result.expected_checks.append(number)
-                    result.new_tasks.append(
-                        new("edition", f"{BASE}/{assoc}/download/edicao/{a['code']}", number=number, key=number)
-                    )
+                number = edition_key(a["edition"])
+                result.expected_checks.append(number)
+                result.new_tasks.append(
+                    new("edition", f"{BASE}/{assoc}/download/edicao/{a['code']}", number=number, key=number)
+                )
             if listing["page"] == 1:
                 result.new_tasks += [
                     new("listing", search_url(assoc, eid, day, p), entity_id=eid, entity=d["entity"])

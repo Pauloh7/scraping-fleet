@@ -132,6 +132,14 @@ def test_card_without_code():
         search_arcoverde(html)
 
 
+def test_card_without_edition():
+    html = load("search_44432_2026-12-17.html")
+    c = cards(html)[0]
+    html = html.replace(c, re.sub(r"<div>\s*<dt>Edição</dt>.*?</div>", "", c, flags=re.DOTALL), 1)
+    with pytest.raises(UnknownStructure, match="edition out of format"):
+        search_arcoverde(html)
+
+
 def test_card_from_another_day():
     html = load("search_44432_2026-12-17.html")
     c = cards(html)[0]

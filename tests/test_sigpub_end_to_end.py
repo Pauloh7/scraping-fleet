@@ -160,6 +160,21 @@ def without_last_card() -> str:
     return html.replace(cards(html)[-1], "", 1)
 
 
+async def test_a_day_without_editions_never_ends_ok(redis):
+    """Without the "Edição" label there is no PDF to download, and so nothing independent to check against."""
+
+    def without_edition(html: str) -> str:
+        return re.sub(r"(<div>\s*)?<dt>Edição</dt>\s*<dd>.*?</dd>(\s*</div>)?", "", html, flags=re.DOTALL)
+
+    gazette = Gazette()
+    gazette.pages = {k: without_edition(html) for k, html in gazette.pages.items()}
+    gazette.article = without_edition(gazette.article)
+    assert "<dt>Edição</dt>" not in gazette.article + "".join(gazette.pages.values())
+    v = await collect(redis, gazette)
+    assert v["status"] == "incomplete", v
+    assert v["dead_by_reason"] == {"UnknownStructure": 2} and v["checks"]["expected"] == 0, v
+
+
 @pytest.mark.parametrize(
     ("changed", "reason"),
     [
