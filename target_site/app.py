@@ -17,6 +17,8 @@ Faults (all off by default):
 - p_5xx            probability of answering 503
 - p_truncate       probability of a listing losing its last row, silently
 - p_block          probability of answering 200 with a "prove you are human" page
+- max_in_a_row     after this many of the three faults above in a row on one address, it answers well once:
+                   below the attempts of the fleet, no page fails for good by bad luck
 - layout_v2_from   from this page on, the listing uses different HTML classes
 - latency_ms       fixed delay on every response
 """
@@ -46,6 +48,7 @@ class Faults(BaseModel):
     p_5xx: float = Field(default=0.0, ge=0, le=1)
     p_truncate: float = Field(default=0.0, ge=0, le=1)
     p_block: float = Field(default=0.0, ge=0, le=1)
+    max_in_a_row: int | None = Field(default=None, ge=1)
     layout_v2_from: int | None = Field(default=None, ge=1)
     latency_ms: int = Field(default=0, ge=0)
 
@@ -166,11 +169,18 @@ def create_app(count: int | None = None, seed: int | None = None, faults: Faults
     app.state.faults = faults or Faults.model_validate_json(os.environ.get("TARGET_FAULTS", "{}"))
     app.state.counts = Counter()
     app.state.rng = random.Random(seed + 1)
+    in_a_row: Counter[str] = Counter()  # faults since the last good answer, by address
     windows: dict[str, deque] = defaultdict(deque)
     penalized: dict[str, float] = {}
 
-    def roll(p: float) -> bool:
-        return p > 0 and app.state.rng.random() < p
+    def roll(p: float, request: Request) -> bool:
+        limit = app.state.faults.max_in_a_row
+        address = str(request.url)
+        if limit is not None and in_a_row[address] >= limit:
+            return False
+        happens = p > 0 and app.state.rng.random() < p
+        in_a_row[address] += happens
+        return happens
 
     async def common_fault(request: Request) -> Response | None:
         f: Faults = app.state.faults
@@ -189,10 +199,10 @@ def create_app(count: int | None = None, seed: int | None = None, faults: Faults
                 headers = {"Retry-After": "1"} if f.retry_after else {}
                 return Response("Too many requests", status_code=429, headers=headers)
             window.append(now)
-        if roll(f.p_5xx):
+        if roll(f.p_5xx, request):
             app.state.counts["503"] += 1
             return Response("Service unavailable", status_code=503)
-        if roll(f.p_block):
+        if roll(f.p_block, request):
             app.state.counts["block"] += 1
             return HTMLResponse(BLOCK_HTML)
         return None
@@ -207,7 +217,9 @@ def create_app(count: int | None = None, seed: int | None = None, faults: Faults
             return HTMLResponse(page_html("Not found", "<p>No such page.</p>"), status_code=404)
         f: Faults = app.state.faults
         v2 = f.layout_v2_from is not None and page >= f.layout_v2_from
-        truncate = roll(f.p_truncate)
+        truncate = roll(f.p_truncate, request)
+        if not truncate:
+            in_a_row.pop(str(request.url), None)
         app.state.counts["listing_truncated" if truncate else "listing"] += 1
         return HTMLResponse(listing_html(notices, page, len(notices), v2, truncate))
 
@@ -219,6 +231,7 @@ def create_app(count: int | None = None, seed: int | None = None, faults: Faults
         if n is None:
             app.state.counts["404"] += 1
             return HTMLResponse(page_html("Not found", "<p>No such notice.</p>"), status_code=404)
+        in_a_row.pop(str(request.url), None)
         app.state.counts["detail"] += 1
         return HTMLResponse(detail_html(n))
 

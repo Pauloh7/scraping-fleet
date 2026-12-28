@@ -111,6 +111,7 @@ in a repeatable way that the fleet catches each of them, without pushing anyone'
 | `p_5xx` | answers 503 |
 | `p_truncate` | the listing loses its last row, and the range still says they are all there |
 | `p_block` | answers 200 with a "confirm you are not a robot" page |
+| `max_in_a_row` | after this many of the last three faults in a row on one address, it answers well once |
 | `layout_v2_from` | from this page on, the listing uses different HTML classes |
 | `latency_ms` | fixed delay |
 
