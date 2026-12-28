@@ -70,7 +70,8 @@ jobs:
     timeout-minutes: 10
     env:
       TARGET_COUNT: "400"
-      TARGET_FAULTS: '{"p_5xx": 0.05, "p_truncate": 0.2, "p_block": 0.03}'
+      # At most 3 faults in a row on a page, and the fleet tries 5 times: a red run is never bad luck.
+      TARGET_FAULTS: '{"p_5xx": 0.05, "p_truncate": 0.2, "p_block": 0.03, "max_in_a_row": 3}'
     steps:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait redis mysql target worker

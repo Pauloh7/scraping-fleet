@@ -10,6 +10,8 @@ import asyncio
 import time
 from decimal import Decimal
 
+import pytest
+
 from fleet import metrics, state
 from fleet.config import Config
 from fleet.fetcher import HttpFetcher
@@ -75,6 +77,21 @@ async def test_transient_faults_end_ok_and_equal_to_the_source(redis):
     # The faults really happened: the test did not pass by luck of having none.
     assert counts.get("503", 0) > 0 and counts.get("block", 0) > 0
     assert counts.get("listing_truncated", 0) > 0
+
+
+@pytest.mark.parametrize("fault", ["p_5xx", "p_truncate", "p_block"])
+async def test_a_limit_of_faults_in_a_row_leaves_nothing_to_luck(redis, fault):
+    # The faults of the CI runs, at their worst: every page fails as often as it can, and still
+    # fits in the default attempts.
+    config = Config(**{**FAST.__dict__, "max_attempts": Config.max_attempts})
+    with target_site(45, Faults(**{fault: 1.0}, max_in_a_row=3)) as (base, app):
+        v = await collect(redis, base, config=config)
+        counts = dict(app.state.counts)
+    assert v["status"] == "ok", v
+    assert v["items"] == expected(45)
+    pages = 3 if fault == "p_truncate" else 3 + 45  # only listings lose a row
+    served = {"p_5xx": "503", "p_truncate": "listing_truncated", "p_block": "block"}[fault]
+    assert counts[served] == 3 * pages, counts
 
 
 async def test_site_limit_without_retry_after_ends_ok_without_using_attempts(redis, caplog):

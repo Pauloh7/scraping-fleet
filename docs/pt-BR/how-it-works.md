@@ -113,6 +113,7 @@ site de ninguém:
 | `p_5xx` | responde 503 |
 | `p_truncate` | a listagem sai sem a última linha, e a faixa continua dizendo que estão todas |
 | `p_block` | responde 200 com uma página de "confirme que você não é um robô" |
+| `max_in_a_row` | depois de tantas das três últimas falhas seguidas no mesmo endereço, responde certo uma vez |
 | `layout_v2_from` | a partir dessa página, a listagem troca as classes do HTML |
 | `latency_ms` | atraso fixo |
 
