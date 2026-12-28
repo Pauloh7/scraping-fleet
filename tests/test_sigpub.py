@@ -186,6 +186,8 @@ def test_real_article():
     a = read_article(load("article_CDC8B7FF.html"), "CDC8B7FF", "2026-12-17", "4246")
     assert a["entity_in_document"] == "MUNICÍPIO DE ARCOVERDE"
     assert "AVISO DE DISPENSA ELETRÔNICA Nº 078/2026" in a["text"]
+    # The end of a heading and the start of the paragraph after it.
+    assert "Nº 271/2026 O Fundo Municipal" in a["text"]
 
 
 @pytest.mark.parametrize(
@@ -280,9 +282,16 @@ def test_unknown_edition_label_is_an_error(label):
         edition_key(label)
 
 
+def test_article_text_keeps_blocks_apart_and_words_whole():
+    body = "<table><tr><td>Item 1</td><td>10</td></tr><tr><td>Item 2</td><td>5</td></tr></table>um<br>dois<!-- x --> e <b>tr</b>ês"
+    html = load("article_CDC8B7FF.html").replace("<h5>", body + "<h5>", 1)
+    text = read_article(html, "CDC8B7FF", "2026-12-17", "4246")["text"]
+    assert text.startswith("Item 1 10 Item 2 5 um dois e três FUNDO MUNICIPAL")
+
+
 def test_article_from_an_extraordinary_edition():
     a = read_article(load("article_107A818E.html"), "107A818E", "2026-12-17", "4246a extraordinária")
-    assert a["text"]
+    assert "Indicação 17/12/2026" in a["text"]  # two cells of a table
     with pytest.raises(Inconsistent):
         read_article(load("article_107A818E.html"), "107A818E", "2026-12-17", "4246")
 
