@@ -224,6 +224,23 @@ async def test_a_burst_of_429s_counts_once(redis):
     assert await current_interval(redis, "target", 100) == 200  # doubled once, not 12 times
 
 
+async def test_a_burst_of_429s_at_the_same_instant_counts_once(redis, monkeypatch):
+    # Over a network, each answer waits between one command and the next, and the others run meanwhile.
+    command = redis.execute_command
+
+    async def slow(*args, **options):
+        await asyncio.sleep(0.005)
+        return await command(*args, **options)
+
+    monkeypatch.setattr(redis, "execute_command", slow)
+    args = {"min_ms": 100, "max_interval_ms": 10_000, "base_s": 30, "max_s": 900}
+    pauses = await asyncio.gather(*(record_429(redis, "target", None, **args) for _ in range(12)))
+    assert max(pauses) == 30
+    assert int(await redis.get("fleet:pace:target:streak429")) == 1
+    assert await current_interval(redis, "target", 100) == 200
+    assert 29_000 < await redis.pttl("fleet:pace:target") <= 30_000
+
+
 async def test_the_learned_pace_lasts_while_there_are_requests(redis):
     args = {"min_ms": 100, "max_interval_ms": 10_000, "base_s": 30, "max_s": 900}
     learned = ("fleet:pace:target:interval", "fleet:pace:target:floor")

@@ -25,7 +25,7 @@ from pathlib import Path
 import pytest
 from pypdf import PdfReader
 
-from fleet.sources.base import IncompletePage, Inconsistent, UnknownStructure
+from fleet.sources.base import Blocked, IncompletePage, Inconsistent, UnknownStructure
 from fleet.sources.sigpub import (
     EMPTY_TEXT,
     edition_key,
@@ -223,6 +223,17 @@ def test_article_without_footer():
     html = re.sub(r'<footer class="verificacao">.*?</footer>', "", load("article_CDC8B7FF.html"), flags=re.DOTALL)
     with pytest.raises(UnknownStructure):
         read_article(html, "CDC8B7FF", "2026-12-17", "4246")
+
+
+@pytest.mark.parametrize("form", ["", '<form id="challenge"><p>Confirme que você não é um robô</p></form>'])
+def test_block_page_in_place_of_the_article_is_tried_again(form):
+    with pytest.raises(Blocked):
+        read_article(f"<html><body>{form}</body></html>", "CDC8B7FF", "2026-12-17", "4246")
+
+
+def test_another_page_of_the_site_in_place_of_the_article_is_an_error():
+    with pytest.raises(UnknownStructure):
+        read_article(load("search_44432_2026-12-17.html"), "CDC8B7FF", "2026-12-17", "4246")
 
 
 # PDF edition
