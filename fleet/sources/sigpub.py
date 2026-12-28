@@ -25,7 +25,9 @@ from __future__ import annotations
 
 import io
 import re
+from collections.abc import Iterator
 from datetime import date
+from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from parsel import Selector
@@ -53,6 +55,14 @@ LABEL_CODE = "Código identificador"
 LABEL_CIRCULATION = "Circulação"
 LABEL_EDITION = "Edição"
 LABEL_PUBLISHED = "Publicada em"
+# What starts on its own line or cell. Text on the two sides of any other tag (<em>, <strong>) may be one word.
+# fmt: off
+SEPARATED = frozenset((
+    "address", "article", "aside", "blockquote", "br", "caption", "center", "dd", "div", "dl", "dt", "figure", "footer",
+    "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "ol", "p", "pre", "section", "table", "tbody",
+    "td", "tfoot", "th", "thead", "tr", "ul",
+))
+# fmt: on
 
 
 def edition_key(label: str) -> str:
@@ -65,6 +75,21 @@ def edition_key(label: str) -> str:
 
 def _clean(text: str | None) -> str:
     return " ".join((text or "").split())
+
+
+def _block_text(sel: Selector) -> str:
+    """The text of an element as the browser separates it: `string()` glues a line to the next and a cell to its row."""
+
+    def pieces(node: Any) -> Iterator[str]:
+        if isinstance(node.tag, str):  # a comment has a function here
+            gap = " " if node.tag in SEPARATED else ""
+            yield gap + (node.text or "")
+            for child in node:
+                yield from pieces(child)
+                yield child.tail or ""
+            yield gap
+
+    return _clean("".join(pieces(sel.root)))
 
 
 def _texts(sel: Selector, css: str) -> list[str]:
@@ -251,7 +276,7 @@ def read_article(html: str, code: str, day: str, edition: str | None) -> dict:
     bodies = doc.css("div#materia")
     if len(bodies) != 1:
         raise UnknownStructure(f"article {code}: {len(bodies)} bodies, expected 1")
-    text = _clean(bodies[0].xpath("string()").get())
+    text = _block_text(bodies[0])
     if not text:
         raise UnknownStructure(f"article {code}: empty body")
     footers = doc.css("footer.verificacao dl.verificacao__dados")
