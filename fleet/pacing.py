@@ -80,11 +80,12 @@ async def record_429(
 
     Requests already in flight when the site started refusing all come back with 429:
     the burst counts once. While the pause of a 429 is in force (`fleet:pace:{dom}:brake`),
-    another 429 only returns what is left of it.
+    another 429 only returns what is left of it. The brake is taken in a single command, so of the
+    429s that arrive at the same instant only one gets it; its real length is set at the end.
     """
-    left_ms = await redis.pttl(_key(dom, "brake"))
-    if left_ms > 0:
-        return left_ms / 1000
+    first_ms = max(1, int((base_s if retry_after_s is None else retry_after_s) * 1000))
+    if not await redis.set(_key(dom, "brake"), "1", nx=True, px=first_ms):
+        return max(0, await redis.pttl(_key(dom, "brake"))) / 1000
     streak = await redis.incr(_key(dom, "streak429"))
     await redis.expire(_key(dom, "streak429"), TTL_S)
     if streak == 1:

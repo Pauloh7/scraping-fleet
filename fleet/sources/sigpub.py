@@ -269,7 +269,8 @@ def read_article(html: str, code: str, day: str, edition: str) -> dict:
     sel = Selector(text=html)
     docs = sel.css("article.documento")
     if len(docs) != 1:
-        if not sel.css("main, form"):
+        # A form alone proves nothing: the test of a protection is one. The site's own is the search form.
+        if not sel.css("main, form#form-busca"):
             raise Blocked("page without the document and without content (possible block)")
         raise UnknownStructure(f"article {code}: {len(docs)} documents on the page, expected 1")
     doc = docs[0]
