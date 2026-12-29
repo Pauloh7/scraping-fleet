@@ -1,7 +1,8 @@
-**7 of 7 days proven complete, 11,975 items.** Bad runs: 0.
+**8 of 8 days proven complete, 12,411 items.** Bad runs: 0.
 
 | Day | | Verdict | Items | Minutes | Runs | Why |
 |---|---|---|---:|---:|---:|---|
+| 2026-12-28 | Mon | `ok` | 436 | 0 | 1 | announced = listed = detailed = 436 in 2 groups |
 | 2026-12-27 | Sun | `ok` | 418 | 0 | 1 | announced = listed = detailed = 418 in 2 groups |
 | 2026-12-26 | Sat | `ok` | 511 | 0 | 1 | announced = listed = detailed = 511 in 2 groups |
 | 2026-12-25 | Fri | `ok` | 2,044 | 0 | 1 | announced = listed = detailed = 2044 in 3 groups |
