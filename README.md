@@ -9,10 +9,11 @@ every entity answered that it has no article. `fleet.db` (SQLite) has the full v
 The open solicitations of North Carolina are collected after it: [ncevp.md](ncevp.md) says what
 opened, closed or changed between the last two runs proven complete.
 
-**15 of 15 days proven complete, 6,017 items.** Bad runs: 3.
+**16 of 16 days proven complete, 6,017 items.** Bad runs: 3.
 
 | Day | | Verdict | Items | Minutes | Runs | Why |
 |---|---|---|---:|---:|---:|---|
+| 2027-01-01 | Fri | `confirmed_empty` | 0 | 32 | 1 | every group announced zero, with the site's exact message |
 | 2026-12-31 | Thu | `ok` | 723 | 154 | 1 | announced = listed = detailed = 723 in 193 groups, equal to the 723 ids of 1 independent checks |
 | 2026-12-30 | Wed | `ok` | 806 | 169 | 1 | announced = listed = detailed = 806 in 193 groups, equal to the 806 ids of 2 independent checks |
 | 2026-12-29 | Tue | `ok` | 675 | 146 | 1 | announced = listed = detailed = 675 in 193 groups, equal to the 675 ids of 2 independent checks |
