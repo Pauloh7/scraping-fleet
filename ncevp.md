@@ -1,14 +1,12 @@
-Changes from run `20261231T183327Z-8371` to `20270101T183659Z-fbb9`, both `ok`.
+Changes from run `20270101T183659Z-fbb9` to `20270102T152050Z-aad6`, both `ok`.
 
-### Opened (0)
+### Opened (1)
+
+- 71527-RFP CDBGNR · FY26 CDBG-NR Town of Jonesville · TOWN OF JONESVILLE · 2027-01-28T14:00:00
+
+### No longer open (0)
 
 - none
-
-### No longer open (3)
-
-- 118-868-00002 · Roanoke-Chowan Community College Construction Manager at Risk Proposal Request · ROANOKE-CHOWAN COMMUNITY COLLEGE · 2026-12-31T15:00:00
-- Doc2477608793 · REWRITING NCEM RISK MANAGEMENT TOOL · DEPARTMENT OF PUBLIC SAFETY · 2026-12-31T14:00:00
-- 274-PRCR-Irrigation Upgrades-2026-27-Green Road Athletic Fields · Athletic Field Irrigation Upgrades – Green Road Park, Fields 1 & 2 · CITY OF RALEIGH · 2026-12-31T15:30:00
 
 ### Changed (0)
 
